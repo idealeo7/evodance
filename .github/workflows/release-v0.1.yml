@@ -36,6 +36,19 @@ jobs:
           $project = Join-Path $extractRoot 'Echo-Music-Rust-Windows'
           if (-not (Test-Path (Join-Path $project 'Cargo.toml'))) { throw 'The Rust source archive is missing Cargo.toml.' }
 
+          # Compatibility fixes for current Rust dependency APIs.
+          $audioPath = Join-Path $project 'src/audio.rs'
+          $audioSource = [System.IO.File]::ReadAllText($audioPath)
+          $audioSource = $audioSource.Replace('self.sink.try_seek(position).context("This audio stream does not support seeking.")', 'self.sink.try_seek(position).map_err(|_| anyhow::anyhow!("This audio stream does not support seeking."))')
+          [System.IO.File]::WriteAllText($audioPath, $audioSource)
+
+          $modelPath = Join-Path $project 'src/model.rs'
+          $modelSource = [System.IO.File]::ReadAllText($modelPath)
+          if (-not $modelSource.Contains('use lofty::file::AudioFile;')) {
+            $modelSource = $modelSource.Replace('use lofty::probe::Probe;', "use lofty::file::AudioFile;`r`nuse lofty::probe::Probe;")
+          }
+          [System.IO.File]::WriteAllText($modelPath, $modelSource)
+
           foreach ($item in @('src','installer')) {
             $destination = Join-Path $root $item
             if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
