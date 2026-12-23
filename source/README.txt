@@ -1,0 +1,1 @@
+Source bootstrap archive used by the Echo Music Rust Windows release workflow. The workflow expands this archive and syncs the project source into the repository before testing and packaging.
