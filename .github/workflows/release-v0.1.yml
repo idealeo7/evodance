@@ -1,4 +1,4 @@
-name: Build setup.exe and publish v0.1
+name: Build and release Echo Music Rust v0.2.0
 
 on:
   push:
@@ -10,72 +10,151 @@ permissions:
 
 jobs:
   release:
-    name: Build and publish Windows setup
+    name: Build, test, package, and publish Echo Music
     runs-on: windows-latest
     steps:
-      - name: Check out source
+      - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
-      - name: Install stable Rust
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+          components: rustfmt
 
-      - name: Test
+      - name: Restore Echo Music Rust source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:GITHUB_WORKSPACE
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'echo-music-source'
+          New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
+          tar -xzf (Join-Path $root 'source/Echo-Music-Rust-Windows.tar.gz') -C $extractRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the Echo Music source archive.' }
+          $project = Join-Path $extractRoot 'Echo-Music-Rust-Windows'
+          if (-not (Test-Path (Join-Path $project 'Cargo.toml'))) { throw 'The Rust source archive is missing Cargo.toml.' }
+
+          foreach ($item in @('src','installer')) {
+            $destination = Join-Path $root $item
+            if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
+            Copy-Item (Join-Path $project $item) $destination -Recurse -Force
+          }
+          foreach ($file in @('Cargo.toml','README.md','NOTICE.md','PORTING_STATUS.md','build-windows.ps1','rust-toolchain.toml','.gitignore')) {
+            Copy-Item (Join-Path $project $file) (Join-Path $root $file) -Force
+          }
+
+          Invoke-WebRequest -Uri 'https://www.gnu.org/licenses/gpl-3.0.txt' -OutFile (Join-Path $root 'LICENSE')
+
+          $iss = Join-Path $root 'installer/EchoMusic.iss'
+          $text = [System.IO.File]::ReadAllText($iss)
+          $text = $text.Replace('#define MyAppVersion "0.1.0"', '#define MyAppVersion "0.2.0"')
+          $text = $text.Replace('OutputBaseFilename=Echo-Music-Setup-v0.1', 'OutputBaseFilename=Echo-Music-Setup-v0.2.0')
+          [System.IO.File]::WriteAllText($iss, $text)
+
+          Remove-Item (Join-Path $root '.github/workflows/build.yml') -Force -ErrorAction SilentlyContinue
+
+      - name: Format Rust source
+        run: cargo fmt --all
+
+      - name: Run tests
         run: cargo test --all-targets
 
-      - name: Build app
+      - name: Build Windows x64 application
         run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Commit restored Echo Music source to main
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- Cargo.toml src installer README.md LICENSE NOTICE.md PORTING_STATUS.md build-windows.ps1 rust-toolchain.toml .gitignore Cargo.lock .github/workflows/build.yml
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m 'Replace Loop Music placeholder with Echo Music Rust port'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the Echo Music source files.' }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push the Echo Music source files to main.' }
+          }
+
+      - name: Stage app and online media tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'dist/tools', 'dist/installer' | Out-Null
+          Copy-Item 'target/x86_64-pc-windows-msvc/release/echo-music-windows.exe' 'dist/echo-music-windows.exe' -Force
+
+          Invoke-WebRequest -Uri 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile 'dist/tools/yt-dlp.exe'
+          if ((Get-Item 'dist/tools/yt-dlp.exe').Length -lt 1000000) { throw 'yt-dlp.exe download is unexpectedly small.' }
+
+          $ffmpegArchive = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials.zip'
+          $ffmpegExtract = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials'
+          Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $ffmpegArchive
+          Expand-Archive -Path $ffmpegArchive -DestinationPath $ffmpegExtract -Force
+          $ffmpeg = Get-ChildItem -Path $ffmpegExtract -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
+          $ffprobe = Get-ChildItem -Path $ffmpegExtract -Recurse -Filter 'ffprobe.exe' | Select-Object -First 1
+          if (-not $ffmpeg -or -not $ffprobe) { throw 'The FFmpeg archive did not include ffmpeg.exe and ffprobe.exe.' }
+          Copy-Item $ffmpeg.FullName 'dist/tools/ffmpeg.exe' -Force
+          Copy-Item $ffprobe.FullName 'dist/tools/ffprobe.exe' -Force
 
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress --yes
 
-      - name: Package installer
+      - name: Build setup installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
           $iscc = Join-Path $programFilesX86 'Inno Setup 6/ISCC.exe'
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-
-          & $iscc 'installer/LoopMusic.iss'
+          & $iscc 'installer/EchoMusic.iss'
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-
-          $installer = 'dist/Loop-Music-Setup-v0.1.exe'
+          $installer = 'dist/installer/Echo-Music-Setup-v0.2.0.exe'
           if (-not (Test-Path $installer)) { throw "Installer was not created: $installer" }
-          if ((Get-Item $installer).Length -lt 100000) { throw 'Installer is unexpectedly small.' }
-          Copy-Item $installer 'dist/setup.exe' -Force
-          Write-Host "Prepared setup.exe: $((Get-Item 'dist/setup.exe').Length) bytes"
+          if ((Get-Item $installer).Length -lt 1000000) { throw 'Installer is unexpectedly small.' }
 
-      - name: Upload setup.exe artifact
+      - name: Package source archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path 'Cargo.toml','src','installer','README.md','LICENSE','NOTICE.md','PORTING_STATUS.md','build-windows.ps1','rust-toolchain.toml','.gitignore','Cargo.lock' -DestinationPath 'dist/Echo-Music-Rust-Windows-v0.2.0.zip' -Force
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: setup-exe-v0.1-windows-x64
+          name: Echo-Music-Rust-v0.2.0-Windows-x64
           path: |
-            dist/setup.exe
-            dist/Loop-Music-Setup-v0.1.exe
+            dist/installer/Echo-Music-Setup-v0.2.0.exe
+            dist/Echo-Music-Rust-Windows-v0.2.0.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish v0.1 prerelease
+      - name: Publish new GitHub release v0.2.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1
+          tag_name: v0.2.0
           target_commitish: main
-          name: EvoDance v0.1 — Windows setup
+          name: Echo Music Rust v0.2.0 — Windows x64
           body: |
-            ## EvoDance v0.1 — Windows x64 setup
+            ## Echo Music Rust v0.2.0 — Windows x64
 
-            - Per-user installer; no administrator rights required.
-            - Installs the current Loop Music player.
-            - Adds a Start Menu shortcut and an optional desktop shortcut.
-            - Includes a registered uninstaller.
+            This is a new Windows release of the Rust desktop port, replacing the unrelated Loop Music placeholder.
 
-            This is an early local audio player. It is not a feature-identical rewrite of the full Echo Music Android application.
+            - Per-user Windows setup installer.
+            - Local music library, playback, queue, search, playlists, and saved preferences.
+            - Basic online search/extraction support with bundled yt-dlp and FFmpeg tools.
+            - Basic synced lyrics support.
+            - Rust source ZIP included.
+
+            This is an early port and is **not feature-identical** to the Android Echo Music app yet. See PORTING_STATUS.md in the source ZIP for missing features and known limitations.
           files: |
-            dist/setup.exe
-            dist/Loop-Music-Setup-v0.1.exe
+            dist/installer/Echo-Music-Setup-v0.2.0.exe
+            dist/Echo-Music-Rust-Windows-v0.2.0.zip
           draft: false
           prerelease: true
           make_latest: false
