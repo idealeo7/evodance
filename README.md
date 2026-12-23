@@ -13,7 +13,18 @@ Inspired by the playback and looping ideas from Echo Music, rewritten as a light
 - Volume control
 - Simple, responsive layout
 
-## Build & Run
+## Get the Windows .exe
+
+The Windows executable is built automatically via GitHub Actions.
+
+1. Go to the **Actions** tab of this repository.
+2. Open the latest **Build Windows EXE** workflow run.
+3. Download the **loop-music-windows** artifact.
+4. Extract and run `loop_music.exe`.
+
+You can also trigger a new build manually from the Actions tab (workflow_dispatch).
+
+## Build from source
 
 ```bash
 cargo run --release
