@@ -49,6 +49,11 @@ jobs:
           }
           [System.IO.File]::WriteAllText($modelPath, $modelSource)
 
+          $appPath = Join-Path $project 'src/app.rs'
+          $appSource = [System.IO.File]::ReadAllText($appPath)
+          $appSource = $appSource.Replace('left: 220, right: 18, top: 2, bottom: 2', 'left: 120, right: 18, top: 2, bottom: 2')
+          [System.IO.File]::WriteAllText($appPath, $appSource)
+
           foreach ($item in @('src','installer')) {
             $destination = Join-Path $root $item
             if (Test-Path $destination) { Remove-Item $destination -Recurse -Force }
