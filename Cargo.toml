@@ -1,0 +1,13 @@
+[package]
+name = "loop_music"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eframe = "0.29"
+egui = "0.29"
+rodio = { version = "0.19", default-features = false, features = ["mp3", "flac", "wav", "vorbis"] }
+rfd = "0.15"
+image = "0.25"
+symphonia = { version = "0.5", features = ["mp3", "flac", "wav", "isomp4", "ogg"] }
+anyhow = "1.0"
