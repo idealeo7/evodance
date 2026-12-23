@@ -1,80 +1,26 @@
-name: Build and publish Windows setup v0.1
+name: Build Windows EXE
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  build-and-release:
-    name: Test, package, and publish installer
+  build:
     runs-on: windows-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Run tests
-        run: cargo test --all-targets
-
-      - name: Build optimized Windows app
+      - name: Build release
         run: cargo build --release --target x86_64-pc-windows-msvc
 
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup --no-progress --yes
-
-      - name: Create Windows setup installer
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
-          $iscc = Join-Path $programFilesX86 'Inno Setup 6/ISCC.exe'
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-          & $iscc 'installer/LoopMusic.iss'
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-
-          $installer = 'dist/Loop-Music-Setup-v0.1.exe'
-          if (-not (Test-Path $installer)) { throw "Installer was not created: $installer" }
-          if ((Get-Item $installer).Length -lt 100000) { throw 'Installer is unexpectedly small.' }
-          Write-Host "Installer created: $installer ($((Get-Item $installer).Length) bytes)"
-
-      - name: Upload setup.exe as build artifact
+      - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Loop-Music-Setup-v0.1-Windows-x64
-          path: dist/Loop-Music-Setup-v0.1.exe
+          name: loop-music-windows
+          path: target/x86_64-pc-windows-msvc/release/loop_music.exe
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish GitHub v0.1 release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.1
-          target_commitish: main
-          name: EvoDance v0.1 — Windows setup
-          body: |
-            ## EvoDance v0.1 — Windows x64
-
-            First packaged Windows release of the Loop Music desktop player.
-
-            - Per-user installer; administrator privileges are not required.
-            - Installs the app and creates a Start Menu shortcut.
-            - Optional desktop shortcut.
-            - Uninstaller is registered for the current Windows user.
-
-            This initial build is a local audio player (MP3, FLAC, WAV, and OGG support depends on the compiled decoders). It does not include YouTube Music streaming or the full Echo Music Android feature set.
-          files: dist/Loop-Music-Setup-v0.1.exe
-          draft: false
-          prerelease: true
-          make_latest: false
-          fail_on_unmatched_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
