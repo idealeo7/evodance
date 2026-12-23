@@ -47,15 +47,15 @@ impl Default for LoopMusicApp {
 
 impl eframe::App for LoopMusicApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Check if current track finished
-        if self.is_playing {
-            if let Some(sink) = &self.sink {
-                if let Ok(s) = sink.lock() {
-                    if s.empty() {
-                        self.on_track_ended();
-                    }
-                }
-            }
+        // Release the sink lock before mutating playback state.
+        let track_ended = self.is_playing
+            && self
+                .sink
+                .as_ref()
+                .and_then(|sink| sink.lock().ok().map(|guard| guard.empty()))
+                .unwrap_or(false);
+        if track_ended {
+            self.on_track_ended();
         }
 
         // Modern dark theme
@@ -86,21 +86,28 @@ impl eframe::App for LoopMusicApp {
                 ui.add_space(8.0);
                 ui.separator();
 
+                let mut clicked_index = None;
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (i, track) in self.tracks.iter().enumerate() {
+                    for i in 0..self.tracks.len() {
+                        let title = self.tracks[i].title.clone();
                         let is_current = self.current_index == Some(i);
                         let text = if is_current {
-                            RichText::new(format!("▶ {}", track.title)).strong().color(Color32::from_rgb(100, 180, 255))
+                            RichText::new(format!("▶ {title}"))
+                                .strong()
+                                .color(Color32::from_rgb(100, 180, 255))
                         } else {
-                            RichText::new(&track.title)
+                            RichText::new(title)
                         };
 
                         if ui.selectable_label(is_current, text).clicked() {
-                            self.current_index = Some(i);
-                            self.play_current();
+                            clicked_index = Some(i);
                         }
                     }
                 });
+                if let Some(index) = clicked_index {
+                    self.current_index = Some(index);
+                    self.play_current();
+                }
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -248,22 +255,25 @@ impl LoopMusicApp {
     }
 
     fn play_current(&mut self) {
-        if let Some(idx) = self.current_index {
-            if let Some(track) = self.tracks.get(idx) {
-                self.stop();
-                if let Ok((_stream, stream_handle)) = OutputStream::try_default() {
-                    if let Ok(sink) = Sink::try_new(&stream_handle) {
-                        sink.set_volume(self.volume);
-                        if let Ok(file) = File::open(&track.path) {
-                            if let Ok(source) = Decoder::new(BufReader::new(file)) {
-                                sink.append(source);
-                                sink.play();
-                                self.sink = Some(Arc::new(Mutex::new(sink)));
-                                self._stream = Some(_stream);
-                                self.is_playing = true;
-                                self.position = 0.0;
-                            }
-                        }
+        let Some(path) = self
+            .current_index
+            .and_then(|idx| self.tracks.get(idx).map(|track| track.path.clone()))
+        else {
+            return;
+        };
+
+        self.stop();
+        if let Ok((_stream, stream_handle)) = OutputStream::try_default() {
+            if let Ok(sink) = Sink::try_new(&stream_handle) {
+                sink.set_volume(self.volume);
+                if let Ok(file) = File::open(&path) {
+                    if let Ok(source) = Decoder::new(BufReader::new(file)) {
+                        sink.append(source);
+                        sink.play();
+                        self.sink = Some(Arc::new(Mutex::new(sink)));
+                        self._stream = Some(_stream);
+                        self.is_playing = true;
+                        self.position = 0.0;
                     }
                 }
             }
