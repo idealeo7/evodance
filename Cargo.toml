@@ -1,13 +1,29 @@
 [package]
-name = "loop_music"
-version = "0.1.0"
-edition = "2021"
+name = "echo-music-windows"
+version = "1.4.12"
+edition = "2024"
+description = "Independent Windows-focused Rust porting project for Echo Music"
+license = "GPL-3.0-only"
+readme = "README.md"
 
 [dependencies]
-eframe = "0.29"
-egui = "0.29"
-rodio = { version = "0.19", default-features = false, features = ["mp3", "flac", "wav", "vorbis"] }
-rfd = "0.15"
-image = "0.25"
-symphonia = { version = "0.5", features = ["mp3", "flac", "wav", "isomp4", "ogg"] }
 anyhow = "1.0"
+directories = "6.0"
+eframe = { version = "0.31.1", features = ["default_fonts"] }
+lofty = "0.26.0"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+rfd = "0.15.3"
+rodio = "0.20.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+walkdir = "2.5"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[package.metadata.windows]
+# Build the x86_64 Windows desktop application with the MSVC toolchain.
+target = "x86_64-pc-windows-msvc"
