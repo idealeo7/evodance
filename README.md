@@ -1,40 +1,34 @@
-# Loop Music
+# EvoDance — Loop Music for Windows
 
-A clean, modern local music player written in Rust.
+EvoDance v0.1 packages the current Rust desktop player in this repository as a Windows installer.
 
-Inspired by the playback and looping ideas from Echo Music, rewritten as a lightweight desktop app with a better UI focused on seamless looping.
+## Download
 
-## Features
+After the Windows build and packaging workflow succeeds, download **Loop-Music-Setup-v0.1.exe** from the [v0.1 Releases page](https://github.com/idealeo7/evodance/releases/tag/v0.1).
 
-- Play local audio files (MP3, FLAC, WAV, OGG)
-- Loop modes: Off / Repeat One / Repeat All
-- Playlist sidebar (click to play)
-- Dark modern UI with rounded elements
-- Volume control
-- Simple, responsive layout
+The installer is per-user and does not require administrator privileges. It installs the app, adds a Start Menu shortcut, offers an optional desktop shortcut, and registers an uninstaller.
 
-## Get the Windows .exe
+## Features in this first release
 
-The Windows executable is built automatically via GitHub Actions.
+- Local audio file picker and playlist
+- Play/pause, previous/next, and volume
+- Loop modes: Off, One, and All
+- Dark desktop UI
+- Windows x64 installer
 
-1. Go to the **Actions** tab of this repository.
-2. Open the latest **Build Windows EXE** workflow run.
-3. Download the **loop-music-windows** artifact.
-4. Extract and run `loop_music.exe`.
-
-You can also trigger a new build manually from the Actions tab (workflow_dispatch).
+This v0.1 is an early local music player, not a feature-identical rewrite of the Echo Music Android application. It does not include YouTube Music streaming, synchronized lyrics, offline streaming downloads, or cross-device sync.
 
 ## Build from source
 
-```bash
-cargo run --release
+Install the stable Rust toolchain and Visual Studio C++ Build Tools, then run:
+
+```powershell
+cargo test --all-targets
+cargo build --release --target x86_64-pc-windows-msvc
 ```
 
-## Notes
+The Windows setup is built with Inno Setup by `.github/workflows/build.yml`.
 
-This is a focused local player. It does not include YouTube Music streaming, lyrics, or the full feature set of the original Android Echo Music app. The goal was a Rust rewrite with improved UI and reliable loop playback.
+## License
 
-Built with:
-- egui / eframe (UI)
-- rodio (audio)
-- rfd (file dialog)
+No separate license file has been added yet. Confirm the intended project license before redistributing the source.
