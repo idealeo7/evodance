@@ -77,6 +77,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             git commit -m 'Replace Loop Music placeholder with Echo Music Rust port'
             if ($LASTEXITCODE -ne 0) { throw 'Could not commit the Echo Music source files.' }
+            git fetch origin main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch latest main before pushing source files.' }
+            git rebase origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not rebase Echo Music source commit on latest main.' }
             git push origin HEAD:main
             if ($LASTEXITCODE -ne 0) { throw 'Could not push the Echo Music source files to main.' }
           }
